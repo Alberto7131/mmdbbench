@@ -23,6 +23,10 @@ ARM_DEPS = {
     "arcadedb_jvm": ["numpy", "arcadedb-jvm{spec}"],
     "duckdb_vss": ["numpy", "pyarrow", "duckdb==2.0.1"],
     "sqlite_vec": ["numpy", "sqlite-vec"],
+    "sqlite_vec1": [
+        "numpy",
+        "apsw==3.54.1.0",
+    ],  # the SQLite library of the release that vec1 is pinned to (vec1_ext.py)
     "pgvector": ["numpy", "psycopg[binary]", "pgvector"],
     "qdrant": ["numpy", "qdrant-client==1.20.0"],
     "redis": ["numpy", "redis==8.2.0"],

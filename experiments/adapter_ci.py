@@ -179,7 +179,7 @@ LANES = {
 VECTOR_JOBS = {
     "arcadedb_native": ["arcadedb_native"],
     "arcadedb_jvm": ["arcadedb_jvm"],
-    "reference": ["sqlite_vec", "duckdb_vss"],
+    "reference": ["sqlite_vec", "sqlite_vec1", "duckdb_vss"],
     "pgvector": ["pgvector"],
     "qdrant": ["qdrant"],
     "redis": ["redis"],
@@ -196,6 +196,10 @@ VECTOR_ARMS = {
         "java": "21",
     },  # the Java engine through JPype: the job sets up the JDK first
     "sqlite_vec": {"deps": ["numpy", "sqlite-vec"], "image": ""},
+    "sqlite_vec1": {
+        "deps": ["numpy", "apsw==3.54.1.0"],
+        "image": "",
+    },  # vec1 is compiled from the pinned SQLite release by the arm (vector_lane/vec1_ext.py)
     "duckdb_vss": {"deps": ["numpy", "pyarrow", "duckdb==2.0.1"], "image": ""},
     "pgvector": {
         "deps": ["numpy", "psycopg[binary]", "pgvector"],

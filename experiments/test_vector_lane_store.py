@@ -247,6 +247,7 @@ def test_every_scheduled_engine_declares_its_copy_or_why_it_has_none():
         "arcadedb_jvm": "directory",
         "duckdb_vss": "file",
         "sqlite_vec": "file",
+        "sqlite_vec1": "file",
         "pgvector": None,
         "qdrant": None,
         "redis": None,
@@ -267,9 +268,10 @@ def test_build_argv_is_the_cell_command_of_the_arm_with_the_build_verb():
     )
 
 
-def test_real_sqlite_vec_builds_once_and_measures_on_a_copy(tmp_path):
-    """The same checks on the real engine, when `sqlite-vec` is installed (`uv run --with sqlite-vec --with pytest --with numpy`)."""
-    pytest.importorskip("sqlite_vec")
+@pytest.mark.parametrize("arm,module", (("sqlite_vec", "sqlite_vec"), ("sqlite_vec1", "apsw")))
+def test_real_sqlite_vec_builds_once_and_measures_on_a_copy(tmp_path, arm, module):
+    """The same checks on the real engine, when `sqlite-vec` is installed (`uv run --with sqlite-vec --with pytest --with numpy`), or `apsw` for `vec1` (built from the pinned archives: needs network and a C compiler)."""
+    pytest.importorskip(module)
     rng = np.random.default_rng(11)
     base, q = rng.normal(size=(400, 16)).astype("f4"), rng.normal(size=(25, 16)).astype("f4")
     for name, rows in (("b.bin", base), ("q.bin", q)):
@@ -290,14 +292,12 @@ def test_real_sqlite_vec_builds_once_and_measures_on_a_copy(tmp_path):
             n_queries=25,
         )
         try:
-            mono = cell.run_cell(
-                "sqlite_vec", "toy6", 1, "solo", calibrate=True, oppoints_path=str(tmp_path / "op.json"), **kw
-            )
+            mono = cell.run_cell(arm, "toy6", 1, "solo", calibrate=True, oppoints_path=str(tmp_path / "op.json"), **kw)
         except AttributeError:
             pytest.skip("this Python's sqlite3 has no load-extension support")
         assert mono["outcome"] == "reached", mono
         meta = cell.build_cell(
-            "sqlite_vec",
+            arm,
             "toy6",
             str(tmp_path / "stores"),
             kw["data_root"],
@@ -308,7 +308,7 @@ def test_real_sqlite_vec_builds_once_and_measures_on_a_copy(tmp_path):
             n_queries=25,
         )
         row = cell.run_cell(
-            "sqlite_vec",
+            arm,
             "toy6",
             1,
             "solo",
@@ -322,6 +322,9 @@ def test_real_sqlite_vec_builds_once_and_measures_on_a_copy(tmp_path):
             and row["answers_sha256"] == mono["answers_sha256"]
             and row["recall10"] == mono["recall10"]
         )
-        assert row["store_sha256"] == meta["store_sha256"] and row["index_s"] == meta["index_s"] == 0.0
+        assert row["store_sha256"] == meta["store_sha256"] and row["index_s"] == meta["index_s"]
+        assert (meta["index_s"] == 0.0) == (
+            arm == "sqlite_vec"
+        )  # vec0 has no index build; vec1 rebuilds into the flat index
     finally:
         datasets.SPECS.pop("toy6", None)

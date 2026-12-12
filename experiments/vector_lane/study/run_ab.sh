@@ -49,12 +49,13 @@ case "$OUT" in
     [ -n "${VECLANE_STORES:-}" ] || { echo "OUT=build needs VECLANE_STORES, the folder of built stores" >&2; exit 2; }
     vl build --schedule "$HERE/schedule.json" --store-root "$VECLANE_STORES" --data-root "$DATA" --workdir "$WORK" --arcadedb "$AVER" ;;
   smoke)
-    for arm in arcadedb_native arcadedb_jvm duckdb_vss sqlite_vec pgvector qdrant redis mongodb arangodb ladybugdb; do
+    for arm in arcadedb_native arcadedb_jvm duckdb_vss sqlite_vec sqlite_vec1 pgvector qdrant redis mongodb arangodb ladybugdb; do
       case "$arm" in
         arcadedb_native) deps=(--with numpy --with "arcadedb==$AVER") ;;
         arcadedb_jvm) deps=(--with numpy --with "arcadedb-jvm==$AVER") ;;
         duckdb_vss) deps=(--with numpy --with pyarrow --with duckdb==2.0.1) ;;
         sqlite_vec) deps=(--with numpy --with sqlite-vec) ;;
+        sqlite_vec1) deps=(--with numpy --with apsw==3.54.1.0) ;;
         pgvector) deps=(--with numpy --with 'psycopg[binary]' --with pgvector) ;;
         qdrant) deps=(--with numpy --with qdrant-client==1.20.0) ;;
         redis) deps=(--with numpy --with redis==8.2.0) ;;

@@ -4,13 +4,15 @@ import dataclasses
 import json
 import os
 import re
+import shutil
 import struct
+import sys
 
 import numpy as np
 import pytest
 
 from vector_lane import __main__ as cli
-from vector_lane import cell, containers, covariates, datasets, engines, scoring
+from vector_lane import cell, containers, covariates, datasets, engines, scoring, vec1_ext
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +24,128 @@ def _no_container_sweep(monkeypatch):
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def test_sqlite_close_refuses_a_checkpoint_that_did_not_land_and_leaves_no_wal(tmp_path):
+    import sqlite3
+
+    class Fake(engines.SqliteVec):
+        pass
+
+    e = Fake(engines.Config(4, "l2", 1, workdir=str(tmp_path)))
+    e.path = str(tmp_path / "s.db")
+    e.cx = sqlite3.connect(e.path)
+    e.cx.execute("PRAGMA journal_mode=WAL")
+    e.cx.execute("CREATE TABLE t(x)")
+    e.cx.executemany("INSERT INTO t VALUES (?)", [(i,) for i in range(100)])
+    e.cx.commit()
+    e.close()  # a clean checkpoint: the file alone holds the rows and no -wal is left
+    assert not os.path.exists(e.path + "-wal") or os.path.getsize(e.path + "-wal") == 0
+    assert sqlite3.connect(e.path).execute("SELECT count(*) FROM t").fetchone()[0] == 100
+
+    # a reader that holds a snapshot keeps the checkpoint from finishing: busy or short, and the close raises
+    e.cx = sqlite3.connect(e.path)
+    e.cx.execute("PRAGMA journal_mode=WAL")
+    e.cx.execute("INSERT INTO t VALUES (1)")
+    e.cx.commit()
+    reader = sqlite3.connect(e.path, isolation_level=None)
+    reader.execute("BEGIN")
+    reader.execute("SELECT count(*) FROM t").fetchone()
+    e.cx.execute("INSERT INTO t VALUES (2)")
+    e.cx.commit()
+    try:
+        with pytest.raises(RuntimeError, match="did not complete"):
+            e.close()
+    finally:
+        reader.close()
+
+
+def test_sqlite_close_closes_the_connection_when_the_checkpoint_raises():
+    class Cx:
+        closed = False
+
+        def execute(self, sql):
+            raise OSError("disk I/O error")
+
+        def close(self):
+            self.closed = True
+
+    e = engines.SqliteVec(engines.Config(4, "l2", 1, workdir="unused"))
+    e.path, e.cx = "unused.db", Cx()
+    with pytest.raises(OSError, match="disk I/O error"):  # the checkpoint's own error still refuses the store
+        e.close()
+    assert e.cx.closed
+
+
+def test_sqlite_vec1_cannot_express_inner_product_and_says_why():
+    with pytest.raises(engines.CannotExpress, match="dot product"):
+        engines.SqliteVec1.check_metric("ip")
+    engines.SqliteVec1.check_metric("l2")
+    engines.SqliteVec1.check_metric("cosine")
+    assert engines.SqliteVec1.breadth_kind is None and engines.SqliteVec1.DISTANCE == {"l2": "l2", "cosine": "cos"}
+    assert cli.ARM_DEPS["sqlite_vec1"] == ["numpy", f"apsw=={vec1_ext.APSW_VERSION}"]
+
+
+def test_vec1_pins_are_the_pinned_release_and_a_changed_archive_is_refused(tmp_path, monkeypatch):
+    assert vec1_ext.RELEASE == "3540100" and vec1_ext.SQLITE_VERSION == "3.54.1"
+    assert vec1_ext.APSW_VERSION.startswith(vec1_ext.SQLITE_VERSION + ".")
+    assert all(len(h) == 64 for h in (vec1_ext.SRC_SHA256, vec1_ext.VEC1_SHA256, vec1_ext.AMALGAMATION_SHA256))
+    assert vec1_ext.SRC_URL.endswith(f"sqlite-src-{vec1_ext.RELEASE}.zip") and vec1_ext.SRC_URL.startswith(
+        "https://sqlite.org/"
+    )
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"not the archive"
+
+    monkeypatch.setattr(vec1_ext.urllib.request, "urlopen", lambda url, timeout=0: Resp())
+    with pytest.raises(RuntimeError, match="the pin says"):
+        vec1_ext.ensure(str(tmp_path))
+    assert not os.path.exists(vec1_ext.library_path(str(tmp_path)))
+
+
+def test_sqlite_vec1_refuses_a_library_of_another_release(tmp_path, monkeypatch):
+    import types
+
+    monkeypatch.setitem(sys.modules, "apsw", types.SimpleNamespace(sqlite_lib_version=lambda: "3.46.1"))
+    with pytest.raises(RuntimeError, match="its own release"):
+        engines.SqliteVec1(engines.Config(8, "l2", 1, workdir=str(tmp_path))).open()
+
+
+@pytest.mark.parametrize("metric", ("l2", "cosine"))
+def test_real_sqlite_vec1_is_exact_commits_and_reads_the_class_back(tmp_path, metric):
+    """vec1 compiled from the pinned archives into apsw (needs apsw, network and a C compiler: `--with apsw==3.54.1.0`)."""
+    pytest.importorskip("apsw")
+    if shutil.which(os.environ.get("CC", "cc")) is None:
+        pytest.skip("no C compiler")
+    rng = np.random.default_rng(5)
+    base, q = rng.normal(size=(300, 12)).astype("f4"), rng.normal(size=(7, 12)).astype("f4")
+    e = engines.SqliteVec1(engines.Config(12, metric, 1, workdir=str(tmp_path)))
+    try:
+        e.open()
+    except OSError as exc:  # the archives come from sqlite.org
+        pytest.skip(f"vec1 could not be fetched here: {exc}")
+    try:
+        assert e.durability_readback() == {"journal_mode": "WAL", "synchronous": "NORMAL"}
+        e.load(base)
+        e.build_index()
+        assert (
+            e.row_count() == 300 and e.index_s > 0 and "SQLite 3.54.1" in e.version and "vec1 version 0.8" in e.version
+        )
+        b = base / np.linalg.norm(base, axis=1, keepdims=True) if metric == "cosine" else base
+        for x in q:
+            d = ((b - x) ** 2).sum(1) if metric == "l2" else 1 - b @ (x / np.linalg.norm(x))
+            assert e.search(x, 10) == [int(i) for i in np.argsort(d, kind="stable")[:10]]
+        f = e.row_fields()
+        assert f["durability_class_engine"] == "bounded" and f["durability_readback"]["synchronous"] == "NORMAL"
+    finally:
+        e.close()
+
+
 def test_sqlite_vec_cannot_express_inner_product_and_tiervec_is_an_extension_point():
     with pytest.raises(engines.CannotExpress):
         engines.SqliteVec.check_metric("ip")
@@ -29,7 +153,7 @@ def test_sqlite_vec_cannot_express_inner_product_and_tiervec_is_an_extension_poi
     with pytest.raises(engines.NotInstalled):
         engines.Tiervec(engines.Config(8, "l2", 1)).open()
     assert "tiervec" not in engines.SCHEDULED and set(engines.SCHEDULED) <= set(engines.ENGINES)
-    assert set(engines.SCHEDULED) == set(cli.ARM_DEPS) and len(engines.SCHEDULED) == 10
+    assert set(engines.SCHEDULED) == set(cli.ARM_DEPS) and len(engines.SCHEDULED) == 11
 
 
 def test_pgvector_image_is_the_pinned_digest_of_the_repository_pin():
@@ -264,6 +388,7 @@ def test_every_scheduled_arm_names_its_row_in_design_6_6():
         "arcadedb_jvm": "arcadedb",
         "duckdb_vss": "duckdb",
         "sqlite_vec": "sqlite",
+        "sqlite_vec1": "sqlite",
         "pgvector": "postgresql",
         "qdrant": "qdrant",
         "redis": "redis",

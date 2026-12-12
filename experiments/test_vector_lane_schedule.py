@@ -40,8 +40,9 @@ def test_a_schedule_without_the_control_cell_is_refused():
 def test_the_small_size_cells_leave_out_what_the_engine_cannot_express_and_the_large_comparison():
     c = schedule.small_cells(engines.support_table())
     assert "sqlite_vec/wiki768" not in c and "sqlite_vec/caselaw1536" in c
+    assert "sqlite_vec1/wiki768" not in c and "sqlite_vec1/caselaw1536" in c and "sqlite_vec1/sift1m" in c
     assert not any(x.endswith("/deep96") for x in c) and not any(x.startswith("tiervec") for x in c)
     assert "pgvector/sift1m" in c and "arcadedb_native/wiki768" in c and "arcadedb_jvm/wiki768" in c
-    assert len(c) == 10 * 3 - 2 and "ladybugdb/wiki768" not in c and "ladybugdb/caselaw1536" in c
+    assert len(c) == 11 * 3 - 3 and "ladybugdb/wiki768" not in c and "ladybugdb/caselaw1536" in c
     s = schedule.build_schedule(c)
-    assert schedule.check_schedule(s) and len(schedule.queue_cells(s)) == 29
+    assert schedule.check_schedule(s) and len(schedule.queue_cells(s)) == 31

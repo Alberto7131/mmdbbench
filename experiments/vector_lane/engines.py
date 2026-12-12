@@ -438,7 +438,83 @@ class SqliteVec(Engine):
         return [int(r[0]) for r in rows]
 
     def close(self):
-        self.cx.close()
+        """Checkpoint the WAL into the database file and refuse to go on unless it all landed: a clean `close()` can return when the final checkpoint failed, and a
+        store copied as the database file alone would then miss rows. The checkpoint runs after the last timed query, so no measured quantity includes it."""
+        try:
+            busy, log, done = self.cx.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        finally:
+            self.cx.close()  # closed even when the checkpoint raises; its exception still refuses the store
+        wal = f"{self.path}-wal"
+        if busy != 0 or log != done or (os.path.exists(wal) and os.path.getsize(wal) > 0):
+            raise RuntimeError(
+                f"{self.arm}: the WAL checkpoint of {self.path} did not complete (busy={busy}, log frames={log}, checkpointed={done}, "
+                f"-wal bytes={os.path.getsize(wal) if os.path.exists(wal) else 0}): the database file alone is not the store"
+            )
+
+
+class SqliteVec1(SqliteVec):
+    """SQLite with its own `vec1` extension, flat index: an exact scan, so no breadth. It offers L2 and cosine only (dot product is on the extension's list of future work).
+
+    `vec1` is compiled from the pinned SQLite source release and loaded into `apsw`, pinned to the SQLite library of the same release (vec1_ext.py). The index is the
+    documented `flat` mode (`rebuild` with `{index:"flat", distance:...}`, the one command that also sets the metric); the approximate IVF mode is not registered
+    (PREREG section 15): its documented training defaults are no buckets and no codes, and a useful model needs parameters that the extension has no default for.
+    """
+
+    arm = "sqlite_vec1"
+    CANNOT = {
+        "ip": "vec1 offers L2 and cosine distance only; dot product is on the list of future work in its documentation"
+    }
+    DISTANCE = {"l2": "l2", "cosine": "cos"}  # the `distance` of the rebuild command
+
+    def open(self, existing=False):
+        import apsw
+        from . import vec1_ext
+
+        if apsw.sqlite_lib_version() != vec1_ext.SQLITE_VERSION:
+            raise RuntimeError(
+                f"vec1 is pinned to SQLite {vec1_ext.SQLITE_VERSION} and apsw runs {apsw.sqlite_lib_version()}: vec1 must run in the library of its own release"
+            )
+        os.makedirs(self.cfg.workdir, exist_ok=True)
+        so = vec1_ext.ensure(self.cfg.workdir)
+        self.path = self.cfg.path or os.path.join(self.cfg.workdir, f"sqlitevec1-{self.cfg.run_id}.db")
+        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+        self.cx = apsw.Connection(self.path)
+        self.cx.enable_load_extension(True)
+        self.cx.load_extension(so)
+        self.cx.enable_load_extension(False)
+        info = self.cx.execute("SELECT vec1_info()").fetchone()[0]
+        self.version = (
+            f"vec1 {info} (ext/vec1/vec1.c of SQLite source release {vec1_ext.RELEASE}, SHA-256 {vec1_ext.VEC1_SHA256[:12]}, "
+            f"cc {' '.join(vec1_ext.flags())}) on SQLite {apsw.sqlite_lib_version()} (apsw {apsw.apswversion()})"
+        )
+        self.cx.execute("PRAGMA journal_mode=WAL")
+        self.cx.execute(f"PRAGMA synchronous={self.SYNCHRONOUS[self.durability]}")  # the class, set explicitly
+        self.verify_durability()
+
+    def load(self, base):
+        self.cx.execute(
+            "CREATE VIRTUAL TABLE v USING vec1(vector)"
+        )  # no index yet: the default mode, one vector per row
+        t0 = time.perf_counter()
+        for s, block in chunks(base):
+            with self.cx:  # one transaction per chunk
+                self.cx.executemany(
+                    "INSERT INTO v (rowid, vector) VALUES (?, ?)",
+                    [(s + j, block[j].tobytes()) for j in range(len(block))],
+                )
+        self.ingest_s = time.perf_counter() - t0
+
+    def build_index(self):
+        t0 = time.perf_counter()
+        arg = '{index: "flat", distance: "%s"}' % self.DISTANCE[self.cfg.metric]
+        self.cx.execute("INSERT INTO v(cmd, arg) VALUES('rebuild', ?)", (arg,))
+        self.index_s = time.perf_counter() - t0
+
+    def search(self, q, k):
+        rows = self.cx.execute(
+            "SELECT rowid FROM v(?, ?)", (q.tobytes(), int(k))
+        ).fetchall()  # an integer second argument is K
+        return [int(r[0]) for r in rows]
 
 
 class PgVector(Engine):
@@ -1241,6 +1317,7 @@ ENGINES = {
         ArcadeJvm,
         DuckVSS,
         SqliteVec,
+        SqliteVec1,
         PgVector,
         Qdrant,
         Redis,
@@ -1256,6 +1333,7 @@ SCHEDULED = (
     "arcadedb_jvm",
     "duckdb_vss",
     "sqlite_vec",
+    "sqlite_vec1",
     "pgvector",
     "qdrant",
     "redis",
