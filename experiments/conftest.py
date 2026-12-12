@@ -59,3 +59,13 @@ def _no_cap_rule_data(request, monkeypatch):
     import cap_rule
 
     monkeypatch.setitem(cap_rule._CACHE, cap_rule.RULE_JSON, None)
+
+
+@pytest.fixture(autouse=True)
+def _no_host_throttle_counter(request, monkeypatch):
+    """Fake-clock queue tests must not read the host's real sysfs package throttle counter (#650)."""
+    if request.module.__name__ == "test_shared_queue":
+        return
+    import shared_queue
+
+    monkeypatch.setattr(shared_queue, "sysfs_throttle_ms", lambda root="/sys/devices/system/cpu": None)

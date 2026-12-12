@@ -1024,6 +1024,10 @@ def test_parallel_pass_runs_the_shared_queue_on_equal_workers(tmp_path, monkeypa
     )
 
 
+def test_parallel_pass_does_not_read_host_throttle_counter():
+    assert driver.sq.sysfs_throttle_ms() is None
+
+
 def test_cells_with_only_the_cap_are_calibrated_first_and_then_queued_at_1_2_times_their_peak(tmp_path, monkeypatch):
     clock = _FakeClock()
     ctx, _, cs = _queue_study(tmp_path)
