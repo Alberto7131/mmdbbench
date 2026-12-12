@@ -3,12 +3,13 @@
 # one transaction). Base image pinned by digest; AGE from the PGDG apt repo the
 # postgres image already carries. Built as dbbench:pg-age by build_images.sh.
 #
-# MOVED TO PG18 ON 2026-09-19 WITH THE REST OF THE POSTGRESQL SET (DECISIONS
-# #87, #103d: one engine wears one version per page). postgres, pgvector and
-# TimescaleDB moved to their pg18 builds in the same commit, and THIS image is
-# the one that gated the set: AGE is the only one of the four packaged per
-# PostgreSQL major, so the set could only move once PGDG carried an AGE build
-# for 18. It does -- 1.8.0~rc0 on apt.postgresql.org, bookworm and trixie --
+# THIS IMAGE ALONE STAYS ON POSTGRESQL 18 (owner, 2026-12-12). It moved to PG18 on
+# 2026-09-19 (DECISIONS #87, #103d) when PGDG first carried an AGE build for 18; AGE
+# is packaged per PostgreSQL major (`postgresql-18-age`), and no PostgreSQL 19 build
+# exists. The rule that the whole PostgreSQL set moves as one major is dropped:
+# plain PostgreSQL and pgvector run on 19.0, this image keeps the pgvector pg18
+# build below as its base until AGE ships a PG19 package. The PostgreSQL version is
+# on every row. PGDG carries 1.8.0~rc0 on apt.postgresql.org, bookworm and trixie,
 # and the extension version is read back onto the row at connect, so the row
 # records what was installed rather than what this file asked for.
 #
@@ -22,7 +23,8 @@
 # PostgreSQL 18.6. The AGE package moves with it, from 1.8.0~rc0-2.pgdg12+1 to 1.8.0~rc0-2.pgdg12+2: PGDG rebuilt AGE for 18.7 (the +2 build
 # declares `Depends: postgresql-18 (>> 18.7)`, the +1 build `postgresql-18`), and PostgreSQL 18.7's release notes say a minor release
 # changes the server's ABI for C-language extensions. Same AGE version (1.8.0, read back onto every row), so the rows still say age:1.8.0.
-# PostgreSQL 19.0 is NOT used: Apache AGE supports PostgreSQL up to 18 (comparator_constraints.json).
+# PostgreSQL 19.0 is NOT used here: Apache AGE supports PostgreSQL up to 18 (comparator_constraints.json). The `pgvector/pgvector` digest below is the pg18 build
+# (0.8.7-pg18), no longer the digest of the vector lane (runner.py, 0.8.7-pg19).
 #
 # THE PACKAGE IS PINNED TOO (2026-10-02, CAMPAIGN section 7 row 26). The base
 # image is pinned by digest, but `postgresql-18-age` unversioned took whatever

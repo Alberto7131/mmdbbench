@@ -31,7 +31,7 @@ import bounded_class as bc  # noqa: E402
 from . import containers  # noqa: E402
 from .schedule import RUN_CAP_S  # noqa: E402
 
-PG_IMAGE = "pgvector/pgvector@sha256:4bdc16048580b56345bca441bffe8d9b45dd2f5d76963808c853df1661df6e00"  # 0.8.7-pg18
+PG_IMAGE = "pgvector/pgvector@sha256:9fd1e61398799f1d6b64a852bce2bb59863c0ebbcd96178e20c7b10059e9ea5e"  # 0.8.7-pg19
 DUCKDB_VERSION = "2.0.1"
 REDIS_IMAGE = "redis@sha256:29f0fcb48d8fe958e80767ca3f92d30aae798f940f257764620be3eec1b2fce5"  # 8.12.0
 MONGO_SEARCH_IMAGE = (
@@ -442,7 +442,7 @@ class SqliteVec(Engine):
 
 
 class PgVector(Engine):
-    """PostgreSQL 18 with pgvector 0.8.7 in a container pinned by digest; HNSW at the extension's defaults."""
+    """PostgreSQL 19 with pgvector 0.8.7 in a container pinned by digest; HNSW at the extension's defaults."""
 
     arm = "pgvector"
     metrics = frozenset({"ip", "l2", "cosine"})

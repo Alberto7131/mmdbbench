@@ -89,30 +89,30 @@
       "exception": "Neo4j server (neo4j_graph, composed_qdrant_neo4j; the Neo4j image of dbbench:composed)"
     },
     "pgvector/pgvector": {
-      "digest": "4bdc16048580b56345bca441bffe8d9b45dd2f5d76963808c853df1661df6e00",
+      "digest": "9fd1e61398799f1d6b64a852bce2bb59863c0ebbcd96178e20c7b10059e9ea5e",
       "version": "0.8.7",
       "source": "dockerhub",
       "repository": "pgvector/pgvector",
       "stable": "^(?P<v>\\d+\\.\\d+\\.\\d+)-pg\\d+$",
-      "compatible": {
-        "tags": "-pg18$",
-        "because": "Apache AGE supports PostgreSQL up to 18, and the PostgreSQL family moves as one unit",
-        "constraint": "Apache AGE (graph arm, cross-model arm)"
-      },
-      "exception": "PostgreSQL (postgres, postgres_tuned, postgres_ts, pgvector, pgage_graph, pg_age_e2)"
+      "variants": [
+        {
+          "digest": "4bdc16048580b56345bca441bffe8d9b45dd2f5d76963808c853df1661df6e00",
+          "version": "0.8.7",
+          "compatible": {
+            "tags": "-pg18$",
+            "because": "Apache AGE supports PostgreSQL up to 18, and the AGE image is built FROM the pg18 build",
+            "constraint": "Apache AGE (graph arm, cross-model arm)"
+          },
+          "exception": "PostgreSQL + Apache AGE (pgage_graph, pg_age_e2)"
+        }
+      ]
     },
     "postgres": {
-      "digest": "32f5fdbf4d27ebe0d4552313126a593400f40b21bff207e43617b2305838bce3",
-      "version": "18.7",
+      "digest": "3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e",
+      "version": "19.0",
       "source": "dockerhub",
       "repository": "library/postgres",
       "stable": "^(?P<v>\\d+\\.\\d+)$",
-      "compatible": {
-        "tags": "^18\\.",
-        "because": "Apache AGE supports PostgreSQL up to 18, and the PostgreSQL family moves as one unit",
-        "constraint": "Apache AGE (graph arm, cross-model arm)"
-      },
-      "exception": "PostgreSQL (postgres, postgres_tuned, postgres_ts, pgvector, pgage_graph, pg_age_e2)",
       "pages": 10
     },
     "qdrant/qdrant": {
@@ -165,11 +165,6 @@
       "source": "dockerhub",
       "repository": "timescale/timescaledb",
       "stable": "^(?P<v>\\d+\\.\\d+\\.\\d+)-pg\\d+$",
-      "compatible": {
-        "tags": "-pg18$",
-        "because": "Apache AGE supports PostgreSQL up to 18, and the PostgreSQL family moves as one unit",
-        "constraint": "Apache AGE (graph arm, cross-model arm)"
-      },
       "name_filter": "-pg",
       "exception": "TimescaleDB, QuestDB, LanceDB (no landed rows)"
     }
@@ -255,7 +250,7 @@
     "postgresql-18-age": {
       "source": "apt",
       "url": "https://apt.postgresql.org/pub/repos/apt/dists/bookworm-pgdg/main/binary-amd64/Packages.gz",
-      "exception": "PostgreSQL (postgres, postgres_tuned, postgres_ts, pgvector, pgage_graph, pg_age_e2)"
+      "exception": "PostgreSQL + Apache AGE (pgage_graph, pg_age_e2)"
     }
   },
   "floating": {

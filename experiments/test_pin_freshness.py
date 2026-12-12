@@ -71,11 +71,13 @@ def test_every_image_and_apt_pin_has_an_entry_that_names_the_version_of_its_dige
     for p in (p for p in pins if p.kind == "image"):
         spec = SOURCES["images"].get(p.name)
         assert spec, f"{p.name}: no entry in pin_sources.json"
+        if spec.get("digest") != p.digest:
+            spec = next((v for v in spec.get("variants", ()) if v["digest"] == p.digest), spec)
         if not spec.get("own"):
             assert spec["digest"] == p.digest, (
                 f"{p.name}: the files pin another digest; say in pin_sources.json which version it is"
             )
-            assert spec["version"] and re.compile(spec["stable"])
+            assert spec["version"] and re.compile(SOURCES["images"][p.name]["stable"])
     for section, kind in (("images", "image"), ("apt", "apt"), ("floating", "floating")):
         assert set(SOURCES[section]) == {p.name for p in pins if p.kind == kind}, (
             f"{section}: an entry no file pins, or a pin with none"
@@ -88,7 +90,11 @@ def test_every_exception_and_constraint_an_entry_names_exists_and_names_the_pinn
     components = {c["component"] for c in CONSTRAINTS["constraints"]}
     pins = P.collect_pins()
     for section in ("images", "packages", "apt", "floating"):
+        specs = []
         for name, spec in SOURCES[section].items():
+            specs.append((name, spec))
+            specs += [(name, {**spec, **v}) for v in spec.get("variants", ())]  # a second pin under one image name
+        for name, spec in specs:
             if "compatible" in spec:
                 assert spec["compatible"]["constraint"] in components, (name, spec["compatible"]["constraint"])
                 assert re.compile(spec["compatible"]["tags"]) and spec["compatible"]["because"]
@@ -321,3 +327,42 @@ def test_a_missing_report_file_is_a_problem_that_names_the_command(tmp_path):
 def test_the_landing_calls_the_gate_before_it_pulls_or_merges():
     src = (HERE / "land_stage.py").read_text(encoding="utf-8")
     assert src.index("pin_freshness.landing_check()") < src.index("published_large_commits(SITE_PAYLOAD, args.pin)")
+
+
+def test_one_image_name_carries_two_pins_through_variants(tmp_path):
+    """The vector lane and the AGE base are both `pgvector/pgvector`: each digest is judged against its own version, rule and exception."""
+    other = "b" * 64
+    root = _root(
+        tmp_path,
+        {"runner.py": f'a = "db@sha256:{DIGEST}"\n', "Dockerfile.pgage": f"FROM db@sha256:{other}\n"},
+    )
+    sources = {
+        "images": {
+            "db": {
+                "digest": DIGEST,
+                "version": "19.0",
+                "source": "dockerhub",
+                "repository": "library/db",
+                "stable": r"^(?P<v>\d+\.\d+)$",
+                "variants": [
+                    {
+                        "digest": other,
+                        "version": "18.7",
+                        "compatible": {"tags": r"^18\.", "because": "the extension stops at 18", "constraint": "ext"},
+                    }
+                ],
+            }
+        },
+        "apt": {},
+        "packages": {},
+        "floating": {},
+    }
+    answers = {"library/db/tags?": _hub(["19.0", "18.7", "18.6"])}
+    rows = {}
+    for pin in P.collect_pins(root):
+        if pin.kind == "image":
+            rows[pin.digest] = P.judge(
+                pin, sources, {"constraints": [{"component": "ext"}], "exceptions": []}, _fetcher(answers), {}
+            )
+    assert rows[DIGEST]["status"] == "current" and rows[DIGEST]["pinned"] == "19.0"
+    assert rows[other]["status"] == "blocked" and rows[other]["pinned"] == "18.7"

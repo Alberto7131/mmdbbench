@@ -16,7 +16,7 @@
       "supported_versions": "PostgreSQL 11 to 17 and 18; no PostgreSQL 19 release (a PG19/v1.8.0-rc0 tag exists in the repository, no release); a PGDG postgresql-19-age package was not found",
       "source_url": "https://github.com/apache/age#readme",
       "date_read": "2026-11-25",
-      "lanes": "graph (pgage_graph), cross-model (pg_age_e2); the PostgreSQL family moves as one unit (tables, time series, vectors, graph)"
+      "lanes": "graph (pgage_graph), cross-model (pg_age_e2); the AGE image alone stays on PostgreSQL 18, plain PostgreSQL and pgvector run on 19 (2026-12-12)"
     },
     {
       "backend": "PostgreSQL",
@@ -29,7 +29,7 @@
     {
       "backend": "PostgreSQL",
       "component": "pgvector",
-      "supported_versions": "0.8.7 is the newest tag; images 0.8.7-pg18 (PG_VERSION 18.7-1.pgdg12+2, built 2026-11-12) and 0.8.7-pg19 (2026-11-20) exist",
+      "supported_versions": "0.8.7 is the newest tag; images 0.8.7-pg18 (PG_VERSION 18.7-1.pgdg12+2, built 2026-11-12) and 0.8.7-pg19 (2026-11-20) exist; the vector lane runs the pg19 image, the AGE image is built FROM the pg18 one",
       "source_url": "https://hub.docker.com/v2/repositories/pgvector/pgvector/tags/0.8.7-pg18",
       "date_read": "2026-11-25",
       "lanes": "vectors (pgvector_dense, pgvector_sparse), cross-model"
@@ -173,12 +173,12 @@
   ],
   "exceptions": [
     {
-      "backend": "PostgreSQL (postgres, postgres_tuned, postgres_ts, pgvector, pgage_graph, pg_age_e2)",
-      "pinned": "18.7 (pgvector 0.8.7, AGE 1.8.0)",
+      "backend": "PostgreSQL + Apache AGE (pgage_graph, pg_age_e2)",
+      "pinned": "18.7 (pgvector 0.8.7-pg18 base, AGE 1.8.0)",
       "latest_release": "19.0 (2026-11-19)",
-      "reason": "Apache AGE supports PostgreSQL up to 18 and has no PostgreSQL 19 release; the PostgreSQL family moves as one unit, so every arm stays on 18.x. The page names 18.7 and says 19.0 exists",
-      "date": "2026-11-25",
-      "decided_by": "the owner, by \"I go with your recommendations\" on the proposal of humemai/mmdbbench#114"
+      "reason": "Apache AGE supports PostgreSQL up to 18 and has no PostgreSQL 19 release, and it is packaged per major (postgresql-18-age), so the AGE image alone stays on 18.7 until PGDG carries a PostgreSQL 19 build. Plain PostgreSQL (postgres, postgres_tuned, postgres_ts) and pgvector run on 19.0. The PostgreSQL version is written on every row",
+      "date": "2026-12-12",
+      "decided_by": "the owner, 2026-12-12: drop the rule that the PostgreSQL arms move as one major (humemai/mmdbbench#103d)"
     },
     {
       "backend": "SurrealDB server (surrealdb_graph_server, _tpc_server, _e2_server)",
@@ -208,7 +208,7 @@
       "backend": "TimescaleDB, QuestDB, LanceDB (no landed rows)",
       "pinned": "2.31.0-pg18, 10.0.1, 0.39.0",
       "latest_release": "2.32.2, 10.2.0, 0.42.1",
-      "reason": "no rows on the page, so a new pin loses no old number; each takes the latest compatible release at its first landing. Notes read 2026-12-07: TimescaleDB 2.32.2 (2026-12-01) is bug fixes (a planner and execution snapshot race, a crash in vectorized aggregation with polymorphic functions, job scheduler fixes) and no change of a default; LanceDB 0.42.0 and 0.42.1 (2026-11-30) are one backport fix each (SDK correctness, Blob V2 direct reads); QuestDB 10.2.0 was named before and its notes were not read again",
+      "reason": "no rows on the page, so a new pin loses no old number; each takes the latest compatible release at its first landing (TimescaleDB stays on its pg18 build in the 2026-12-12 move of plain PostgreSQL and pgvector to 19). Notes read 2026-12-07: TimescaleDB 2.32.2 (2026-12-01) is bug fixes (a planner and execution snapshot race, a crash in vectorized aggregation with polymorphic functions, job scheduler fixes) and no change of a default; LanceDB 0.42.0 and 0.42.1 (2026-11-30) are one backport fix each (SDK correctness, Blob V2 direct reads); QuestDB 10.2.0 was named before and its notes were not read again",
       "date": "2026-11-25",
       "decided_by": "the owner, by \"I go with your recommendations\" on the proposal of humemai/mmdbbench#114"
     },

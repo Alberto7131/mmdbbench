@@ -30,9 +30,9 @@ import bounded_class as bc  # noqa: E402
 import memory_peak  # noqa: E402
 from hostjob import JOB_LABEL  # noqa: E402  the label of a host job's containers (humem-ops#971)
 
-# postgres:18.7 by digest: the tag can move, the digest cannot.
+# postgres:19.0 by digest (the amd64 manifest): the tag can move, the digest cannot.
 PG_IMAGE = os.environ.get(
-    "TABLELANES_PG_IMAGE", "postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
+    "TABLELANES_PG_IMAGE", "postgres@sha256:3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e"
 )
 MEM_LIMIT_ENV = "TABLELANES_MEM_LIMIT_MB"
 

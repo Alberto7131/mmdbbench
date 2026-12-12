@@ -805,7 +805,7 @@ class ServedLife(LifeEngine):
 
 # the image of the table lanes (experiments/COMPARATORS.md pins it by digest; `LIFELANE_PG_IMAGE` overrides it for a test)
 PG_IMAGE = os.environ.get(
-    "LIFELANE_PG_IMAGE", "postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
+    "LIFELANE_PG_IMAGE", "postgres@sha256:3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e"
 )
 
 

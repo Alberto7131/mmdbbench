@@ -721,7 +721,7 @@ BACKENDS = {
     "postgres_ts": {
         "topology": "client_server",
         "image": "dbbench:client",
-        "server_image": "postgres@sha256:32f5fdbf4d27ebe0d4552313126a593400f40b21bff207e43617b2305838bce3",  # 18.7, the `postgres` arm's digest
+        "server_image": "postgres@sha256:3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e",  # 19.0, the `postgres` arm's digest
         "server_env": ["-e", "POSTGRES_PASSWORD=dbbenchpass", "-e", "POSTGRES_DB=bench"],
         "server_cmd": [
             "-c",
@@ -842,7 +842,7 @@ BACKENDS = {
     "postgres": {
         "topology": "client_server",
         "image": "dbbench:client",
-        "server_image": "postgres@sha256:32f5fdbf4d27ebe0d4552313126a593400f40b21bff207e43617b2305838bce3",  # 18.7
+        "server_image": "postgres@sha256:3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e",  # 19.0
         "server_env": ["-e", "POSTGRES_PASSWORD=dbbenchpass", "-e", "POSTGRES_DB=bench"],
         # DURABILITY MATCHED AT THE RELAXED END (DECISIONS #81): a commit
         # returns when the WAL record is in the OS, the walwriter flushes it
@@ -888,7 +888,7 @@ BACKENDS = {
     "postgres_tuned": {
         "topology": "client_server",
         "image": "dbbench:client",
-        "server_image": "postgres@sha256:32f5fdbf4d27ebe0d4552313126a593400f40b21bff207e43617b2305838bce3",  # 18.7, same digest as the default arm
+        "server_image": "postgres@sha256:3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e",  # 19.0, same digest as the default arm
         "server_env": ["-e", "POSTGRES_PASSWORD=dbbenchpass", "-e", "POSTGRES_DB=bench"],
         # Sized from the container, not written as a constant. The two lanes
         # that run PostgreSQL get different envelopes (24g at medium, 12g at
@@ -1673,7 +1673,7 @@ BACKENDS = {
         "server_port": 6333,
         "ready_regex": r"Qdrant (HTTP|gRPC) listening|Actix runtime found",
     },
-    # pgvector 0.8.7 on PostgreSQL 18. maintenance_work_mem at half the cap:
+    # pgvector 0.8.7 on PostgreSQL 19. maintenance_work_mem at half the cap:
     # the HNSW build spills to a slow path when the graph outgrows it, and at
     # the 64 MB default a 10M build does not finish inside the envelope.
     # shared_buffers a quarter of the cap so the index can be resident, the
@@ -1681,7 +1681,7 @@ BACKENDS = {
     "pgvector_dense": {
         "topology": "client_server",
         "image": "dbbench:client",
-        "server_image": "pgvector/pgvector@sha256:4bdc16048580b56345bca441bffe8d9b45dd2f5d76963808c853df1661df6e00",  # 0.8.7-pg18
+        "server_image": "pgvector/pgvector@sha256:9fd1e61398799f1d6b64a852bce2bb59863c0ebbcd96178e20c7b10059e9ea5e",  # 0.8.7-pg19
         "server_env": ["-e", "POSTGRES_PASSWORD=dbbenchpass", "-e", "POSTGRES_DB=bench"],
         "server_cmd": [
             "-c",
@@ -1703,7 +1703,7 @@ BACKENDS = {
     "pgvector_sparse": {
         "topology": "client_server",
         "image": "dbbench:client",
-        "server_image": "pgvector/pgvector@sha256:4bdc16048580b56345bca441bffe8d9b45dd2f5d76963808c853df1661df6e00",  # 0.8.7-pg18
+        "server_image": "pgvector/pgvector@sha256:9fd1e61398799f1d6b64a852bce2bb59863c0ebbcd96178e20c7b10059e9ea5e",  # 0.8.7-pg19
         "server_env": ["-e", "POSTGRES_PASSWORD=dbbenchpass", "-e", "POSTGRES_DB=bench"],
         "server_cmd": [
             "-c",

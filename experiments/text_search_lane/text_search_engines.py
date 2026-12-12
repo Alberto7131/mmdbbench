@@ -836,7 +836,7 @@ class TextPostgres(TextMixin, tl.PostgresEngine):
 
     def server_sync_count(self, docs):
         """The durability calls of the server for `len(docs)` single-statement commits, from the server's own counter: `fsyncs` of `pg_stat_io` for the object `wal`
-        (PostgreSQL 18). The server runs in a container, so a tracer on the client process sees none of its calls. Statistics are flushed by the sessions that wrote
+        (PostgreSQL 19). The server runs in a container, so a tracer on the client process sees none of its calls. Statistics are flushed by the sessions that wrote
         them, so each end of the window forces its own flush first. A count, never a timing."""
         q = "SELECT coalesce(sum(fsyncs), 0) FROM pg_stat_io WHERE object = 'wal'"
 

@@ -199,7 +199,7 @@ VECTOR_ARMS = {
     "duckdb_vss": {"deps": ["numpy", "pyarrow", "duckdb==2.0.1"], "image": ""},
     "pgvector": {
         "deps": ["numpy", "psycopg[binary]", "pgvector"],
-        "image": "pgvector/pgvector@sha256:4bdc16048580b56345bca441bffe8d9b45dd2f5d76963808c853df1661df6e00",
+        "image": "pgvector/pgvector@sha256:9fd1e61398799f1d6b64a852bce2bb59863c0ebbcd96178e20c7b10059e9ea5e",
     },
     "redis": {"deps": ["numpy", "redis==8.2.0"], "image": REDIS_IMAGE},
     # an image that is built from a Dockerfile of this repository (both digests it starts from are pinned in the file) and not pulled: tag and file
