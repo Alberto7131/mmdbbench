@@ -553,7 +553,7 @@ def test_the_check_cell_is_solo_only_with_three_repetitions(root, tmp_path, lane
     monkeypatch.setattr(time_series_cli.core, "schedule_check", lambda sched: [])
     time_series_cli.cmd_plan(argparse.Namespace(work=str(tmp_path / "w"), allow_problems=True))
     assert "strict" not in got["plan"] and "bounded" in got["plan"]
-    monkeypatch.setattr(time_series_cli.analyze, "verdicts", lambda rs, classes: got.setdefault("verdicts", {r["durability_class"] for r in rs}) and {"cells": {}, "classes": {}, "aa_clean": True})
+    monkeypatch.setattr(time_series_cli.analyze, "verdicts", lambda rs, classes: got.setdefault("verdicts", {r["durability_class"] for r in rs}) and {"cells": {}, "aa": None, "engine_versions": {}})
     monkeypatch.setattr(time_series_cli.analyze, "table", lambda v: "")
     time_series_cli.cmd_analyze(argparse.Namespace(work=str(tmp_path / "w")))
     assert "strict" not in got["verdicts"]

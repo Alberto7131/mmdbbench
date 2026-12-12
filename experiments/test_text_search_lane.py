@@ -834,7 +834,7 @@ def test_the_parallel_pass_and_the_verdicts_leave_the_check_cells_out(study, tmp
     monkeypatch.setattr(text_search_cli.core, "schedule_check", lambda sched: [])
     text_search_cli.cmd_plan(argparse.Namespace(work=w, allow_problems=True))
     assert set(got["plan"]) == {"bounded"}
-    monkeypatch.setattr(text_search_cli.analyze, "verdicts", lambda rs, classes: got.setdefault("verdicts", [r["durability_class"] for r in rs]) and {"cells": {}, "classes": {}, "aa_clean": True})
+    monkeypatch.setattr(text_search_cli.analyze, "verdicts", lambda rs, classes: got.setdefault("verdicts", [r["durability_class"] for r in rs]) and {"cells": {}, "aa": None, "engine_versions": {}})
     monkeypatch.setattr(text_search_cli.analyze, "table", lambda v: "")
     text_search_cli.cmd_analyze(argparse.Namespace(work=w))
     assert set(got["verdicts"]) == {"bounded"}
