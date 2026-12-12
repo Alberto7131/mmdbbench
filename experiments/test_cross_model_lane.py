@@ -351,6 +351,20 @@ def test_run_ab_names_every_phase_and_parses():
 # ---------------------------------------------------------------- PostgreSQL with pgvector (the text and the pin; the container runs in the adapter smoke)
 
 
+def test_the_cross_model_postgres_opener_refuses_a_store_of_another_image(tmp_path, monkeypatch):
+    """A golden store loaded on the PostgreSQL 18 pgvector image is not started on the 19 pin (humemai/mmdbbench#636): reload, before any clone."""
+    (tmp_path / "store").mkdir()
+    (tmp_path / "store" / "store.json").write_text(
+        json.dumps({"volume": "v", "image": "pgvector/pgvector@sha256:" + "2" * 64})
+    )
+    calls = []
+    monkeypatch.setattr(ce.tl, "_sh", lambda *a, **k: calls.append(a))
+    e = ce.CmPostgres(cpus="0", mem_gb=1, durability=bc.BOUNDED)
+    with pytest.raises(RuntimeError, match="reload the store"):
+        e.open(str(tmp_path / "store"), str(tmp_path / "run"), True)
+    assert calls == []
+
+
 def test_postgres_statements_have_one_parameter_per_placeholder_in_the_order_of_the_text():
     e = ce.CmPostgres(cpus="0", mem_gb=1, durability=bc.BOUNDED)
     e.dim = 3

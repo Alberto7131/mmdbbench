@@ -173,6 +173,14 @@
   ],
   "exceptions": [
     {
+      "backend": "pgvector (pgvector_dense, pgvector_sparse, cross-model PostgreSQL arm)",
+      "pinned": "0.8.7 (on PostgreSQL 19)",
+      "latest_release": "1.0.0 (2026-12-08)",
+      "reason": "1.0.0 is a major release of the extension and its notes were not read in the move to PostgreSQL 19 (humemai/mmdbbench#636), which changed the PostgreSQL major and nothing else; the pgvector rows of the 26.12.1 pass are measured on 0.8.7, so a move of the extension is a measurement of its own. The AGE image keeps 0.8.7-pg18 as its base",
+      "date": "2026-12-13",
+      "decided_by": "proposed in humemai/mmdbbench#641, to be confirmed by the owner at review"
+    },
+    {
       "backend": "PostgreSQL + Apache AGE (pgage_graph, pg_age_e2)",
       "pinned": "18.7 (pgvector 0.8.7-pg18 base, AGE 1.8.0)",
       "latest_release": "19.0 (2026-11-19)",

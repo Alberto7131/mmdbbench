@@ -603,11 +603,10 @@ class CmPostgres(CmBase, tl.PostgresEngine):
         }
 
     def open(self, store, run_dir, writable):
-        import json
         import subprocess
         import uuid
 
-        vol = json.load(open(os.path.join(store, "store.json")))["volume"]
+        vol = tl.check_store_image(store, self.IMAGE)["volume"]
         self.run_vol = f"cm_pg_run_{uuid.uuid4().hex[:10]}"
         tl._sh("docker", "volume", "create", "--label", tl.RUN_LABEL, self.run_vol)
         r = subprocess.run(

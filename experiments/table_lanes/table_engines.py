@@ -467,6 +467,24 @@ class DuckDBEngine(Engine):
 # ---------------------------------------------------------------- PostgreSQL (container)
 
 
+def check_store_image(store, expected):
+    """Refuse a golden store that was loaded on another image than the pin (humemai/mmdbbench#636).
+
+    A volume loaded by PostgreSQL 18 cannot be started by 19 (the data directory is per major), and a store that records no image cannot be told apart. The check runs
+    before the store is cloned, and says to reload: the store is a cache of a load, never converted."""
+    import json
+
+    with open(os.path.join(store, "store.json")) as fh:
+        meta = json.load(fh)
+    recorded = meta.get("image")
+    if recorded != expected:
+        raise RuntimeError(
+            f"the store {store} was loaded on {recorded or 'an image it does not record'}, the pin is {expected}: "
+            "reload the store (a PostgreSQL volume is not opened by another image)"
+        )
+    return meta
+
+
 class PostgresEngine(Engine):
     name = "postgresql"
     DBNAME = DB
@@ -594,9 +612,7 @@ class PostgresEngine(Engine):
         }
 
     def open(self, store, run_dir, writable):
-        import json
-
-        vol = json.load(open(os.path.join(store, "store.json")))["volume"]
+        vol = check_store_image(store, getattr(self, "IMAGE", None) or PG_IMAGE)["volume"]
         self.run_vol = f"tl_pg_run_{uuid.uuid4().hex[:10]}"
         _sh("docker", "volume", "create", "--label", RUN_LABEL, self.run_vol)
         r = subprocess.run(

@@ -11,7 +11,7 @@ every image pinned by digest in runner.py and the Dockerfiles, the pinned apt pa
 THE SOURCES are PyPI, Docker Hub, GitHub releases and the PGDG apt index. pin_sources.json says where each image and apt package is read, which
 version its digest stands for, which releases are stable, and which of those the lanes can use (`compatible`, with the row of
 comparator_constraints.json that says why). An image name that two pins share (`pgvector/pgvector`: the vector lane and the AGE base) lists the
-second digest under `variants`, with its own version, `compatible` rule and exception. A Python package is read from PyPI under its own name.
+second digest under `variants`, with its own version, `compatible` rule and exception, and the `files` that may carry it (the same digest in another file is `behind`). A Python package is read from PyPI under its own name.
 
 THE RULE: the latest release that every lane of a backend works with. Per pin:
 
@@ -248,6 +248,16 @@ def judge(pin: Pin, sources: dict, constraints: dict, fetch, cache: dict) -> dic
             # one image name can carry two pins: a `variants` entry names a second digest with its own version, compatible rule and exception
             variant = next((v for v in spec.get("variants", ()) if v.get("digest") == pin.digest), None)
             if variant:
+                stray = [f for f in pin.files if variant.get("files") and f not in variant["files"]]
+                if (
+                    stray
+                ):  # the exception is for the files that need it: the same digest anywhere else is a pin that went back
+                    return _row(
+                        pin,
+                        "behind",
+                        pinned=variant.get("version"),
+                        note=f"this digest is allowed only in {', '.join(variant['files'])}, and {', '.join(stray)} carries it: a pin reverted to the old build",
+                    )
                 spec = {**{k: v for k, v in spec.items() if k not in ("variants", "digest")}, **variant}
         if pin.kind == "image" and spec.get("digest") != pin.digest and not spec.get("own"):
             return _row(

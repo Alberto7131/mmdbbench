@@ -336,6 +336,11 @@ def test_one_image_name_carries_two_pins_through_variants(tmp_path):
         tmp_path,
         {"runner.py": f'a = "db@sha256:{DIGEST}"\n', "Dockerfile.pgage": f"FROM db@sha256:{other}\n"},
     )
+    (tmp_path / "stray").mkdir()
+    stray = _root(
+        tmp_path / "stray",
+        {"runner.py": f'a = "db@sha256:{other}"\n', "Dockerfile.pgage": f"FROM db@sha256:{other}\n"},
+    )
     sources = {
         "images": {
             "db": {
@@ -348,6 +353,7 @@ def test_one_image_name_carries_two_pins_through_variants(tmp_path):
                     {
                         "digest": other,
                         "version": "18.7",
+                        "files": ["Dockerfile.pgage"],
                         "compatible": {"tags": r"^18\.", "because": "the extension stops at 18", "constraint": "ext"},
                     }
                 ],
@@ -366,3 +372,10 @@ def test_one_image_name_carries_two_pins_through_variants(tmp_path):
             )
     assert rows[DIGEST]["status"] == "current" and rows[DIGEST]["pinned"] == "19.0"
     assert rows[other]["status"] == "blocked" and rows[other]["pinned"] == "18.7"
+    # the same old digest in runner.py (a vector arm reverted to the pg18 build) is not covered by the AGE-only exception
+    (pin,) = [p for p in P.collect_pins(stray) if p.kind == "image"]
+    assert set(pin.files) == {"runner.py", "Dockerfile.pgage"}
+    row = P.judge(pin, sources, {"constraints": [{"component": "ext"}], "exceptions": []}, _fetcher(answers), {})
+    assert (
+        row["status"] == "behind" and "allowed only in Dockerfile.pgage" in row["note"] and "runner.py" in row["note"]
+    )
