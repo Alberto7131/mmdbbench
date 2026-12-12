@@ -27,7 +27,7 @@ jobs:
       # Same action and same pin upstream uses, so the two repos agree on what
       # "pinned" means rather than drifting into two dialects of the rule.
       - name: Ensure SHA pinned actions
-        uses: zgosalvez/github-actions-ensure-sha-pinned-actions@3db98c0363e2fa5df3e1c4c471777a7c10b24cc9 # v5.0.5
+        uses: zgosalvez/github-actions-ensure-sha-pinned-actions@b1c29001515a670b71d489c8165e7ce1c27fd27a # v5.0.12
 
   # Second half of the same lesson, found the same way. Upstream's setup job also runs pre-commit, and we did not, so our formatting drifted here and was only
   # discovered when a bindings PR reached them (on 2026-08-04 that PR failed their gate twice, on an unpinned action and then on isort and black).
@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
