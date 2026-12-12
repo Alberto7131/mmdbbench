@@ -1,0 +1,35 @@
+# One grouped pull request a week per ecosystem, so a batch of releases is one review and one CI run.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+  # The hook revisions of .pre-commit-config.yaml (the frozen SHA keeps its version comment).
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      pre-commit:
+        patterns:
+          - "*"
+  # The docs and publish dependency groups of pyproject.toml, locked in uv.lock.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      uv:
+        patterns:
+          - "*"
