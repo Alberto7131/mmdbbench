@@ -135,3 +135,12 @@ On a host with two core types, every timed run of a pass is pinned to the perfor
 - Pin: `vec1` 0.8 from `ext/vec1/vec1.c` of SQLite 3.54.1 (`sqlite-src-3540100.zip`, SHA-256 `387e7f6c...`, file `a38c6227...`), run in `apsw` 3.54.1.0. Reason: `vec1` must run in the SQLite library of its own release, and the client image's is 3.46.1.
 - Index: flat only. The IVF mode is not registered because the documented `vec1_train()` defaults give no approximate index and a useful model needs values with no documented default.
 - Not changed: the lifecycle lane (it registers no vector arm for sqlite-vec either), data, scoring, the ladder and the verdict. The close of both SQLite arms now checkpoints the WAL and refuses when the checkpoint did not complete; it runs after the last timed query, so no measured quantity changes.
+
+## A mixed parallel pass merges the lanes' schedules and keeps rows per lane (2026-12-13)
+
+One shared queue over several modalities (humemai/mmdbbench#588) is built in `experiments/mixed_pass.py` from the schedules the lanes already write, with these choices that the issue left open:
+
+- A queue cell is `<lane>|<cell id>`, so two lanes never share a cell. Each run starts and finishes through its own lane's harness (its child command, its work folder, its `judge`), and its row goes to that lane's `rows.jsonl` with a `modality` column. The analysis of a lane is unchanged; the alternative of one rows file for all lanes would have touched every analyzer.
+- The modality term of the neighbour score is the sum over (cell, neighbour modality) of the squared predicted overlap, added to the pair and class terms. The classes of two lanes are kept apart by a lane prefix.
+- All lanes must carry the same schedule seed (the queue takes it), or the run names one.
+- The vector and graph lanes are not part of it yet: they have their own queue runners, and keep their `par` phase.

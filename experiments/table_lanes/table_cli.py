@@ -40,6 +40,14 @@ import table_tpch as tpch  # noqa: E402
 BACKENDS = list(engines.ENGINES)
 
 
+def setup():
+    """Put the table lanes' own registration back (harness name, lanes, the driver's child command). Only a mixed pass (mixed_pass.py) calls it: it runs the
+    lanes of several families in one process, and each lane's `setup` sets what the others change."""
+    core.HARNESS, lanes, oltp = core.DEFAULTS
+    core.use_lanes(lanes, oltp)
+    driver.CLI = os.path.abspath(__file__)
+
+
 def p(work, *a):
     return os.path.join(work, *a)
 
@@ -317,11 +325,15 @@ def cmd_plan(a):
     return 1 if probs and not a.allow_problems else 0
 
 
-def cmd_parallel(a):
+def parallel_lane(a):
+    """(ctx, schedule, cells) of this lane's parallel pass: what `driver.parallel_pass` takes, and what a mixed pass (experiments/mixed_pass.py) merges."""
     sched = json.load(open(p(a.work, "schedule.json")))
     cs = [c for c, _ in study_cells(a)]
-    ctx = mkctx(a)
-    driver.parallel_pass(ctx, sched, cs)
+    return mkctx(a), sched, cs
+
+
+def cmd_parallel(a):
+    driver.parallel_pass(*parallel_lane(a))
     return 0
 
 

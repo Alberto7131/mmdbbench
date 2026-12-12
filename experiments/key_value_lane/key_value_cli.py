@@ -356,11 +356,15 @@ def cmd_plan(a):
     return 1 if probs and not a.allow_problems else 0
 
 
-def cmd_parallel(a):
+def parallel_lane(a):
+    """(ctx, schedule, cells) of this lane's parallel pass: what `driver.parallel_pass` takes, and what a mixed pass (experiments/mixed_pass.py) merges."""
     sched = read_json(p(a.work, "schedule.json"))
     cs = [c for c, f in study_cells(a) if not kc.is_check(c)]
-    ctx = mkctx(a)
-    driver.parallel_pass(ctx, sched, cs)
+    return mkctx(a), sched, cs
+
+
+def cmd_parallel(a):
+    driver.parallel_pass(*parallel_lane(a))
     return 0
 
 

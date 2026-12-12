@@ -326,15 +326,15 @@ def have_valid(ctx, cells):
     return out
 
 
-def queue_pass(ctx, cfg, queue, schedule, cells_by_id, log=print, calibration=False, peaks=None):
-    """The shared queue (`shared_queue.run_queue`) over `Run`s. Every parallel row carries its worker, its overlaps (the runs that overlapped it and
-    for how long), `busy_fraction` (the share of the run in which all workers were busy, recorded and never a validity rule) and the memory need it was admitted with."""
+def lane_hooks(ctx, cfg, schedule, cells_by_id, peaks, calibration=False, row_extra=None, log=print):
+    """The `start` and `finish` of `shared_queue.run_queue` over the `Run`s of one lane. Every parallel row carries its worker, its overlaps (the runs that
+    overlapped it and for how long), `busy_fraction` (the share of the run in which all workers were busy, recorded and never a validity rule) and the
+    memory need it was admitted with. `row_extra` is merged into every row (a mixed pass names the modality there). The job's `cell` is the lane's own cell id."""
     cgroup = bool(shutil.which("systemd-run")) and not ctx.get("no_cgroup")
     if not cgroup:
         log("no systemd-run (or --no-cgroup): the runs get no cgroup limit; rows say cgroup_limit_mb null")
     claim = ctx["claim_cpus"]
     classes = schedule["classes"]
-    peaks = peaks or schedule["peaks_mb"]
     role = mode = "calibration" if calibration else None
 
     def start(job, cpus, need):
@@ -377,6 +377,7 @@ def queue_pass(ctx, cfg, queue, schedule, cells_by_id, log=print, calibration=Fa
                 "cgroup_limit_mb": proc.run.limit_mb,
             }
         )
+        row.update(row_extra or {})
         reason = judge(row, ctx) or rec.get(
             "throttle_reason"
         )  # the throttle bound is decided before the row is persisted (#596)
@@ -385,6 +386,13 @@ def queue_pass(ctx, cfg, queue, schedule, cells_by_id, log=print, calibration=Fa
         record(ctx, row, reason)
         return reason
 
+    return start, finish
+
+
+def queue_pass(ctx, cfg, queue, schedule, cells_by_id, log=print, calibration=False, peaks=None):
+    """The shared queue (`shared_queue.run_queue`) over the `Run`s of one lane."""
+    peaks = peaks or schedule["peaks_mb"]
+    start, finish = lane_hooks(ctx, cfg, schedule, cells_by_id, peaks, calibration, log=log)
     have = (
         {} if calibration else have_valid(ctx, set(queue["needed"]))
     )  # the jobs are read from the logged records, never the first queue: top-up jobs (`t1-000`) are not in it

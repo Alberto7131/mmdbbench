@@ -4,6 +4,8 @@ Changes to the protocol, newest first. Engine versions are not listed here; they
 
 ## Next run (design only)
 
+Mixed parallel pass, 2026-12-13 ([#588](https://github.com/humemai/mmdbbench/issues/588)): one shared queue can span the cells of several lanes (one permutation over all cells, the modality as one more balance term of the neighbour score, one memory budget, an A/A copy in every modality). Rows and analysis stay per lane; only within-modality comparisons are published. The per-lane `par` phase is unchanged.
+
 Cross-model durability, 2026-12-08 ([#335](https://github.com/humemai/mmdbbench/issues/335)): CM06 to CM09 run in the `bounded` class and CM06 runs once more at `strict` as the lane's check cell; the sentence of design 3.10 that said `strict` for all four is corrected to match 3.0. The reason is in [Decisions](decisions.md).
 Vector lane registration, 2026-12-08 ([#331](https://github.com/humemai/mmdbbench/issues/331)): Qdrant, Redis, MongoDB, ArangoDB and LadybugDB join the schedule of the vector lane (28 small cells), LadybugDB runs at `mu` 60 and `ml` 120 written on its rows, and its inner-product cell is `cannot express`. No row of these arms exists yet.
 

@@ -41,6 +41,11 @@ OLTP_HALF = 0.10
 # builds a schedule or reads a verdict. A cell id has the form backend/lane/scale/workload@durability.
 LANES = ["table_olap", "table_oltp"]
 OLTP_LANES = ["table_oltp"]
+DEFAULTS = (
+    HARNESS,
+    tuple(LANES),
+    tuple(OLTP_LANES),
+)  # the table lanes' own registration, for `table_cli.setup` when other lane families share the process
 
 
 def use_lanes(lanes, oltp_lanes):

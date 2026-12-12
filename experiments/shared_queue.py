@@ -191,16 +191,18 @@ def _simulate(order, durations, n_workers):
     return out
 
 
-def neighbour_score(order, n_workers, durations=None, classes=None):
+def neighbour_score(order, n_workers, durations=None, classes=None, modalities=None):
     """(conflicts, imbalance, score) of an order of (cell, rep) jobs from the predicted overlaps.
 
     conflicts: pairs of runs of one cell predicted to overlap in time. imbalance: the sum over unordered cell pairs of the squared predicted overlap
     time, plus, when `classes` ({cell: class}) is given, the sum over (cell, neighbour class) of the squared overlap. With the total overlap fixed,
-    the sum of squares is smallest when every cell meets every other cell (and class) about equally often and no neighbour repeats."""
+    the sum of squares is smallest when every cell meets every other cell (and class) about equally often and no neighbour repeats. `modalities`
+    ({cell: modality}, a mixed pass over several lanes) adds one more term of the same kind: the sum over (cell, neighbour modality) of the squared
+    overlap, so every engine of a modality meets the other modalities for about the same time."""
     durations = durations or {}
     iv = _simulate(order, durations, n_workers)
     idx = sorted(range(len(order)), key=lambda i: iv[i][0])
-    pair, per_class, conflicts = {}, {}, 0
+    pair, per_class, per_mod, conflicts = {}, {}, {}, 0
     for a, i in enumerate(idx):
         si, ei = iv[i]
         for j in idx[a + 1 :]:
@@ -219,7 +221,14 @@ def neighbour_score(order, n_workers, durations=None, classes=None):
             if classes:
                 per_class[(ci, classes.get(cj))] = per_class.get((ci, classes.get(cj)), 0.0) + ov
                 per_class[(cj, classes.get(ci))] = per_class.get((cj, classes.get(ci)), 0.0) + ov
-    imbalance = sum(v * v for v in pair.values()) + sum(v * v for v in per_class.values())
+            if modalities:
+                per_mod[(ci, modalities.get(cj))] = per_mod.get((ci, modalities.get(cj)), 0.0) + ov
+                per_mod[(cj, modalities.get(ci))] = per_mod.get((cj, modalities.get(ci)), 0.0) + ov
+    imbalance = (
+        sum(v * v for v in pair.values())
+        + sum(v * v for v in per_class.values())
+        + sum(v * v for v in per_mod.values())
+    )
     return conflicts, imbalance, conflicts * CONFLICT_WEIGHT + imbalance
 
 
@@ -242,9 +251,21 @@ def _shuffle_apart(jobs, rng, k, prev=()):
     return out
 
 
-def build_queue(cells, n_workers, needed=NEEDED, seed=20261207, tries=TRIES, durations=None, classes=None, spares=None):
+def build_queue(
+    cells,
+    n_workers,
+    needed=NEEDED,
+    seed=20261207,
+    tries=TRIES,
+    durations=None,
+    classes=None,
+    spares=None,
+    modalities=None,
+):
     """The queue: `needed` runs of every cell in a first block, the spares in a second block at the end, each block shuffled by a seed. Of `tries`
-    seeded variants the one with the lowest `neighbour_score` is taken. `needed` is an int or {cell: int}. Returns a JSON-able dict."""
+    seeded variants the one with the lowest `neighbour_score` is taken. `needed` is an int or {cell: int}. `modalities` ({cell: modality}) is the one
+    random permutation of a mixed pass over several lanes: the score then balances the modalities too, and the queue records the map for the top-up blocks.
+    Returns a JSON-able dict."""
     cells = sorted(cells)
     if n_workers < 1:
         raise QueueError("n_workers must be at least 1")
@@ -262,13 +283,13 @@ def build_queue(cells, n_workers, needed=NEEDED, seed=20261207, tries=TRIES, dur
         block2 = [(c, need[c] + r) for c in cells for r in range(1, spare[c] + 1)]
         block1 = _shuffle_apart(block1, rng, n_workers)
         order = block1 + _shuffle_apart(block2, rng, n_workers, [c for c, _ in block1])
-        conflicts, imbalance, score = neighbour_score(order, n_workers, durations, classes)
+        conflicts, imbalance, score = neighbour_score(order, n_workers, durations, classes, modalities)
         if best is None or score < best[0]:
             best = (score, variant, order, conflicts, imbalance)
         if score == 0:
             break
     score, variant, order, conflicts, imbalance = best
-    return {
+    out = {
         "seed": seed,
         "variant": variant,
         "tries": tries,
@@ -282,6 +303,9 @@ def build_queue(cells, n_workers, needed=NEEDED, seed=20261207, tries=TRIES, dur
             for i, (c, r) in enumerate(order)
         ],
     }
+    if modalities:
+        out["modalities"] = {c: modalities[c] for c in cells}
+    return out
 
 
 def check_queue(q):
@@ -490,7 +514,7 @@ def run_queue(
         for variant in range(TRIES):
             vr = random.Random(f"{seed}/topup{k}/{variant}")
             order = _shuffle_apart(jobs, vr, cfg.n)
-            sc = neighbour_score(order, cfg.n, {c: expected(c) for c, _ in jobs})[2]
+            sc = neighbour_score(order, cfg.n, {c: expected(c) for c, _ in jobs}, modalities=queue.get("modalities"))[2]
             if best is None or sc < best[0]:
                 best = (sc, order)
         for i, (c, r) in enumerate(best[1]):

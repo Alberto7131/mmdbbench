@@ -757,6 +757,19 @@ $CM solo --data-root $ROOT --work $W --run-name YY.MM
 
 `experiments/cross_model_lane/run_ab.sh` runs the same steps as one claim per phase for a host's Worker. The smoke runs every step on a tiny stand-in data root and prints one line per cell and engine from the rows it wrote (it is never a result of the study): `$CM smoke --work $HOME/build-scratch/cross_model_lane-smoke`. The adapter smoke of CI runs it per engine: `uv run --no-project python -I experiments/adapter_ci.py run --lane cross_model --backend sqlite,duckdb`.
 
+## Mixed parallel pass: one queue over several lanes
+
+One whole-host pass can run the cells of several lanes at once (humemai/mmdbbench#588), so a memory-heavy cell of one modality runs beside light cells of another instead of the end of a pass waiting on a few heavy cells of one kind. `experiments/mixed_pass.py` takes each lane's own arguments (the ones its `run_ab.sh` gives `parallel`), merges the lanes' schedules into one queue (one random permutation over all cells, the best of 300 seeded shuffles by `neighbour_score`, with the modality as one more balance term), and runs it on one memory budget. Each lane keeps its schedule, its A/A copy, its work folder, its rows file and its `analyze`. The table, document, key-value, lifecycle, time-series, text-search and cross-model lanes take part; the vector and graph lanes have their own queue runners and keep their own `par` phase.
+
+```
+MX="uv run --no-project python experiments/mixed_pass.py"
+$MX plan --work $MIXED --workers 0-3/4-7/8-11 --budget-gb 56 --margin-mb 256 \
+  --lane "document=experiments/document_lanes/document_cli.py parallel --data-root $DOCROOT --work $DOCW --run-name YY.MM --backends sqlite,duckdb" \
+  --lane "table=experiments/table_lanes/table_cli.py parallel --data-root $TBLROOT --work $TBLW --run-name YY.MM"
+```
+
+Before the pass: setup, loads, `solo` (where the lane has one) and the lane's own `plan` (with `--peak-fallback-gb`) are done for every lane, and the disk holds the sum of the lanes' stores. `plan` writes `$MIXED/queue_mixed.json` and prints the runs per modality and the score without running anything. `parallel` (the same arguments) calibrates each lane's capped cells, writes the queue, and runs it; a restart skips the valid runs already on disk. Afterwards each lane's `analyze` reads its own rows file as before.
+
 ## Licences
 
 - TPC-H: the data is generated with TPC's own tools under the TPC EULA. A result made with it must say that it is not comparable to a TPC Benchmark result, and the kit is not re-hosted.
