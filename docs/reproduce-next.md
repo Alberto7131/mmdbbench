@@ -762,13 +762,18 @@ $CM solo --data-root $ROOT --work $W --run-name YY.MM
 One whole-host pass can run the cells of several lanes at once (humemai/mmdbbench#588), so a memory-heavy cell of one modality runs beside light cells of another instead of the end of a pass waiting on a few heavy cells of one kind. `experiments/mixed_pass.py` takes each lane's own arguments (the ones its `run_ab.sh` gives `parallel`), merges the lanes' schedules into one queue (one random permutation over all cells, the best of 300 seeded shuffles by `neighbour_score`, with the modality as one more balance term), and runs it on one memory budget. Each lane keeps its schedule, its A/A copy, its work folder, its rows file and its `analyze`. The table, document, key-value, lifecycle, time-series, text-search and cross-model lanes take part; the vector and graph lanes have their own queue runners and keep their own `par` phase.
 
 ```
-MX="uv run --no-project python experiments/mixed_pass.py"
-$MX plan --work $MIXED --workers 0-3/4-7/8-11 --budget-gb 56 --margin-mb 256 \
-  --lane "document=experiments/document_lanes/document_cli.py parallel --data-root $DOCROOT --work $DOCW --run-name YY.MM --backends sqlite,duckdb" \
-  --lane "table=experiments/table_lanes/table_cli.py parallel --data-root $TBLROOT --work $TBLW --run-name YY.MM"
+LANES=(--lane "document=experiments/document_lanes/document_cli.py parallel --data-root $DOCROOT --work $DOCW --run-name YY.MM --backends sqlite,duckdb"
+       --lane "table=experiments/table_lanes/table_cli.py parallel --data-root $TBLROOT --work $TBLW --run-name YY.MM")
+mapfile -t W < <(uv run --no-project python experiments/mixed_pass.py deps "${LANES[@]}")   # the union of the lanes' --with packages, read from their run_ab.sh
+MX=(uv run --no-project "${W[@]}" python -I experiments/mixed_pass.py)
+"${MX[@]}" plan     --work $MIXED --workers 0-3/4-7/8-11 --budget-gb 56 --margin-mb 256 "${LANES[@]}"
+"${MX[@]}" parallel --work $MIXED --workers 0-3/4-7/8-11 --budget-gb 56 --margin-mb 256 "${LANES[@]}"
+"${MX[@]}" analyze "${LANES[@]}"
 ```
 
-Before the pass: setup, loads, `solo` (where the lane has one) and the lane's own `plan` (with `--peak-fallback-gb`) are done for every lane, and the disk holds the sum of the lanes' stores. `plan` writes `$MIXED/queue_mixed.json` and prints the runs per modality and the score without running anything. `parallel` (the same arguments) calibrates each lane's capped cells, writes the queue, and runs it; a restart skips the valid runs already on disk. Afterwards each lane's `analyze` reads its own rows file as before.
+The children of the pass start with the Python of the mixed driver, not with the `--with` of each lane's `run_ab.sh`, so the driver runs in an environment that holds the packages of every lane: `deps` prints the union, read from the lanes' `run_ab.sh`. When two lanes pin one package differently (today `arcadedb-jvm` is 26.11.1 in the table, document, time-series and text-search wrappers and 26.11.1.post4 in the cross-model and graph ones), `deps` refuses and names the packages; the lanes then need one pin, or separate passes. `parallel` also refuses to start when a package of a lane's wrapper is not installed in its environment. Every lane's containers carry the one label `mmdb.table_lanes=1` (the lifecycle lane too), which is how the driver tells the study's containers from foreign ones.
+
+Before the pass: setup, loads, `solo` (where the lane has one) and the lane's own `plan` (with `--peak-fallback-gb`) are done for every lane, and the disk holds the sum of the lanes' stores. `plan` writes `$MIXED/queue_mixed.json` and prints the runs per modality and the score without running anything. `parallel` calibrates each lane's capped cells, writes the queue, and runs it. Its rows carry the pass id (`--pass-id`, default: the lanes and run names), and a restart counts only the rows of that pass, so a per-lane pass of the same run name in the same folder is neither resumed from nor analyzed with it. `analyze` runs each lane's own `analyze` over the rows of the pass.
 
 ## Licences
 

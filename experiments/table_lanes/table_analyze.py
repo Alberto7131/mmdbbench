@@ -11,6 +11,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from vector_lane import verdict as vv  # noqa: E402  (one implementation of the mixed-load figure and the A/A verdict)
 
 
+PASS_ID = None  # the identity of a mixed pass (mixed_pass.py `analyze`); None reads the per-lane pass, whose rows carry no `mixed_pass`
+
+
 def valid(rows, mode):
     return [
         r
@@ -84,6 +87,9 @@ def verdicts(rows, classes=None):
     There is no solo reference and no anchor: a cell is read from its first 5 valid runs in queue order, and what is said about a cell is that figure with
     its number of valid runs. The A/A control compares the control cell with its copy (`core.AA_SUFFIX`), permuted with all the others."""
     par = {}
+    rows = [
+        r for r in rows if r.get("mixed_pass") == PASS_ID or r.get("mode") != "parallel"
+    ]  # only the rows of this pass (#588)
     # a filler (a run of a cell that already had 5 valid runs, started to keep the workers busy) is never data
     for r in sorted(
         (r for r in valid(rows, "parallel") if r.get("role") == "data" and not r.get("extra_run")),

@@ -310,8 +310,9 @@ def queue_config(ctx):
         raise SystemExit(f"QUEUE_CONFIG: {e}")
 
 
-def have_valid(ctx, cells):
-    """Valid parallel data runs of this run name already in rows.jsonl, per cell: a restart of the pass does not repeat them."""
+def have_valid(ctx, cells, mixed_pass=None):
+    """Valid parallel data runs of this run name already in rows.jsonl, per cell: a restart of the pass does not repeat them. Only the rows of this pass
+    count: a mixed pass (`mixed_pass` = its id, humemai/mmdbbench#588) counts the rows with its id, a per-lane pass the rows with none."""
     out = {}
     for r in core.read_rows(os.path.join(ctx["work"], "rows.jsonl")):
         if (
@@ -320,6 +321,7 @@ def have_valid(ctx, cells):
             and r.get("valid")
             and not r.get("extra_run")
             and r.get("run") == ctx.get("run_name")
+            and r.get("mixed_pass") == mixed_pass
             and core.row_key(r) in cells
         ):
             out[core.row_key(r)] = out.get(core.row_key(r), 0) + 1

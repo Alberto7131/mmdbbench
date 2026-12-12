@@ -8,7 +8,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TL = os.path.join(HERE, "table_lanes")
-for _d in (HERE, TL):
+for _d in (HERE, TL, os.path.join(HERE, "lifecycle_lane")):
     if _d not in sys.path:
         sys.path.insert(0, _d)
 
@@ -164,7 +164,11 @@ def test_a_mixed_pass_with_stub_children_scores_rows_in_every_modality(tmp_path,
         rows = core.read_rows(os.path.join(ln.ctx["work"], "rows.jsonl"))  # each modality's own rows file
         par = [r for r in rows if r["mode"] == "parallel"]
         assert len(par) > 0  # scored rows in this modality
-        assert {r["modality"] for r in par} == {ln.name} and all(r["mixed_pass"] and r["valid"] for r in par)
+        assert {r["modality"] for r in par} == {ln.name} and all(r["mixed_pass"] and r["valid"] for r in par), [
+            (r.get("mixed_pass"), r["valid"], r.get("invalid_reason"))
+            for r in par
+            if not (r.get("mixed_pass") and r["valid"])
+        ][:3]
         valid = {}
         for r in par:
             valid[core.row_key(r)] = valid.get(core.row_key(r), 0) + 1
@@ -204,3 +208,147 @@ def test_the_table_lane_puts_its_own_registration_back_after_another_lane_family
         core.HARNESS = saved[0]
         core.use_lanes(saved[1], saved[2])
         driver.CLI = saved[3]
+
+
+def _par_row(cid, i, mixed=None, run="t"):
+    r = {
+        "mode": "parallel",
+        "role": "data",
+        "valid": True,
+        "outcome": "answered",
+        "run": run,
+        "backend": cid.split("/")[0],
+        "lane": cid.split("/")[1],
+        "scale": cid.split("/")[2],
+        "workload": cid.split("/")[3].split("@")[0],
+        "durability_class": "-",
+        "t0": float(i),
+        "t1": i + 0.5,
+        "metrics": {"median_ms": 1.0 + i},
+    }
+    if mixed:
+        r["mixed_pass"] = mixed
+    return r
+
+
+def test_resume_and_analysis_count_only_the_rows_of_their_own_pass(tmp_path):
+    import table_analyze as analyze
+
+    cid = "duckdb/table_olap/tpch_small/a00@-"
+    rows_path = tmp_path / "rows.jsonl"
+    for i in range(3):  # three per-lane rows and two of the mixed pass, one run name
+        core.append_row(str(rows_path), _par_row(cid, i))
+    for i in range(3, 5):
+        core.append_row(str(rows_path), _par_row(cid, i, mixed="mixed-document+table-t"))
+    core.append_row(str(rows_path), _par_row(cid, 5, mixed="mixed-other-t"))  # another mixed pass
+    ctx = {"work": str(tmp_path), "run_name": "t"}
+    assert driver.have_valid(ctx, {cid}) == {cid: 3}
+    assert driver.have_valid(ctx, {cid}, mixed_pass="mixed-document+table-t") == {cid: 2}
+    assert driver.have_valid(ctx, {cid}, mixed_pass="mixed-none") == {}
+    rows = core.read_rows(str(rows_path))
+    try:
+        analyze.PASS_ID = None
+        assert analyze.verdicts(rows)["cells"][cid]["n_valid"] == 3
+        analyze.PASS_ID = "mixed-document+table-t"
+        assert analyze.verdicts(rows)["cells"][cid]["n_valid"] == 2
+    finally:
+        analyze.PASS_ID = None
+
+
+def test_a_restart_of_the_mixed_pass_resumes_from_its_own_rows_and_not_from_the_lane_pass(tmp_path, monkeypatch):
+    a, ca = make_lane(tmp_path, "document", "duckdb", "a", 6, 200.0)
+    b, cb = make_lane(tmp_path, "table", "sqlite", "b", 6, 300.0)
+    for c in ca[:1]:  # five valid per-lane rows of the same run name: they must not shorten the mixed pass
+        for i in range(5):
+            core.append_row(os.path.join(a.ctx["work"], "rows.jsonl"), _par_row(core.cell_id(c), i))
+    clock = _FakeClock()
+    _fake_children(monkeypatch, clock, {c["query"]: 0.4 + 0.1 * i for i, c in enumerate(ca + cb)})
+    mp.mixed_pass([a, b], cfg(), str(tmp_path / "m"), log=lambda *_: None)
+    rows = core.read_rows(os.path.join(a.ctx["work"], "rows.jsonl"))
+    mixed = [r for r in rows if r.get("mixed_pass") == mp.default_pass_id([a, b])]
+    first = core.cell_id(ca[0])
+    assert sum(1 for r in mixed if core.row_key(r) == first and r["valid"]) >= 5  # all five were run again
+    n = len(rows)
+    mp.mixed_pass([a, b], cfg(), str(tmp_path / "m"), log=lambda *_: None)  # a restart: nothing short, nothing repeated
+    assert len(core.read_rows(os.path.join(a.ctx["work"], "rows.jsonl"))) == n
+
+
+def test_every_lane_labels_its_containers_with_the_one_label_the_driver_recognizes():
+    import re
+
+    import lifecycle_served
+
+    assert lifecycle_served.LABEL == tl_label()
+    seen = {}
+    for root, _, files in os.walk(HERE):
+        if "results" in root.split(os.sep) or "fixtures" in root.split(os.sep):
+            continue
+        for f in files:
+            if f.endswith(".py") and not f.startswith("test_"):
+                for m in re.finditer(r"mmdb\.[a-z_]+=1", open(os.path.join(root, f), encoding="utf-8").read()):
+                    seen.setdefault(m.group(0), []).append(f)
+    assert set(seen) == {tl_label()}, (
+        seen
+    )  # no lane (document, time series, text, key-value, cross model, lifecycle) has a label of its own
+
+
+def tl_label():
+    import table_engines
+
+    return table_engines.LABEL
+
+
+def test_the_driver_does_not_call_a_lifecycle_container_foreign(monkeypatch):
+    import lifecycle_served
+
+    ours = ["abc"]
+
+    def fake_docker(*a):
+        if "label=" + lifecycle_served.LABEL in a:
+            return ours
+        return ["abc", "other"]
+
+    monkeypatch.setattr(driver, "_docker", fake_docker)
+    assert driver.foreign_containers() == ["other"]
+
+
+def test_the_environment_is_derived_from_the_lane_wrappers_and_checked_before_the_pass(tmp_path):
+    import shared_queue
+
+    doc = mp.wrapper_deps(os.path.join(HERE, "document_lanes", "document_cli.py"))
+    kv = mp.wrapper_deps(os.path.join(HERE, "key_value_lane", "key_value_cli.py"))
+    assert (
+        "duckdb==2.0.1" in doc and "psycopg[binary]==3.3.9" in doc and "arcadedb==26.11.1.post4" in kv
+    )  # the ${VAR:-default} form
+    assert mp.wrapper_deps(str(tmp_path / "x_cli.py")) == []
+    assert mp.union_deps({"d": ["duckdb==2.0.1", "numpy"], "t": ["duckdb==2.0.1"]}) == ["duckdb==2.0.1", "numpy"]
+    with pytest.raises(
+        shared_queue.QueueError, match=r"arcadedb-jvm==26\.11\.1 \(d\).*arcadedb-jvm==26\.11\.1\.post4 \(c\)"
+    ):
+        mp.union_deps({"d": ["arcadedb-jvm==26.11.1"], "c": ["arcadedb-jvm==26.11.1.post4"]})
+    lane = mp.Lane(
+        "x",
+        {"work": str(tmp_path), "run_name": "t"},
+        {"seed": 1, "needed": {}, "cells": {}},
+        [],
+        deps=["no-such-pkg-588==1"],
+    )
+    with pytest.raises(shared_queue.QueueError, match="no-such-pkg-588"):
+        mp.check_env([lane])
+    mp.check_env(
+        [
+            mp.Lane(
+                "y",
+                {"work": str(tmp_path), "run_name": "t"},
+                {"seed": 1, "needed": {}, "cells": {}},
+                [],
+                deps=["pytest"],
+            )
+        ]
+    )
+
+
+@pytest.fixture(autouse=True)
+def _no_host_throttle_counter(monkeypatch):
+    """The fake clock has no relation to the host's real throttle counter: a few real milliseconds over a fake 0.4 s run would void it."""
+    monkeypatch.setattr(sq, "sysfs_throttle_ms", lambda *a, **k: None)

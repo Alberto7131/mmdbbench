@@ -105,7 +105,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      # a nightly or main run is the full roster (about 30 jobs); the cap leaves slots of the 60 of the organization for pull request checks
+      # a nightly or main run is the full roster (100 jobs, `experiments/adapter_ci.py matrix`); the cap leaves slots of the 60 of the organization for pull request checks
       max-parallel: 20
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:

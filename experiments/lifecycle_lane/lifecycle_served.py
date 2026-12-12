@@ -21,7 +21,7 @@ if TL not in sys.path:
     sys.path.insert(0, TL)
 import table_engines as tl  # noqa: E402
 
-LABEL = "mmdb.lifecycle=1"
+LABEL = tl.LABEL  # the label the driver recognizes as the study's own (`table_driver.foreign_containers`); another one makes the container foreign to a mixed pass
 RUN_LABEL_KEY = "mmdb.lifecycle.run"
 KILL_ARGS = ("kill", "--signal", "KILL")  # the whole of the fault (design 3.11)
 ENDPOINT_ENV = "LIFELANE_ENDPOINT"  # `host:port` of the server, given to the worker that holds the client

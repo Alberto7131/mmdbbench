@@ -142,5 +142,8 @@ One shared queue over several modalities (humemai/mmdbbench#588) is built in `ex
 
 - A queue cell is `<lane>|<cell id>`, so two lanes never share a cell. Each run starts and finishes through its own lane's harness (its child command, its work folder, its `judge`), and its row goes to that lane's `rows.jsonl` with a `modality` column. The analysis of a lane is unchanged; the alternative of one rows file for all lanes would have touched every analyzer.
 - The modality term of the neighbour score is the sum over (cell, neighbour modality) of the squared predicted overlap, added to the pair and class terms. The classes of two lanes are kept apart by a lane prefix.
+- Pass identity: the rows of a mixed pass carry its id (`mixed_pass`: its lanes and run names, or `--pass-id`). Resume (`have_valid`) and `table_analyze.verdicts` read only the rows of their own pass; the per-lane pass reads the rows that have no id. `mixed_pass.py analyze` sets the id and calls each lane's own `analyze`.
+- Environment: the children use the driver's Python, so the driver needs the union of the lanes' `--with` packages (`mixed_pass.py deps`, read from the wrappers); `deps` and `parallel` refuse on a pin conflict or a missing package, with the fix named.
+- Label: the lifecycle lane's served containers carry `mmdb.table_lanes=1` like every other lane's (a hard cut; it had `mmdb.lifecycle=1`), so the driver's foreign-container check does not void them.
 - All lanes must carry the same schedule seed (the queue takes it), or the run names one.
 - The vector and graph lanes are not part of it yet: they have their own queue runners, and keep their `par` phase.
