@@ -862,7 +862,7 @@ def test_the_check_cell_is_solo_only_with_three_repetitions(root, tmp_path, lane
         "verdicts",
         lambda rs, classes: (
             got.setdefault("verdicts", {r["durability_class"] for r in rs})
-            and {"cells": {}, "classes": {}, "aa_clean": True}
+            and {"cells": {}, "aa": None, "engine_versions": {}}
         ),
     )
     monkeypatch.setattr(time_series_cli.analyze, "table", lambda v: "")

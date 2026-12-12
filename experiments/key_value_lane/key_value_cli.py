@@ -370,10 +370,9 @@ def cmd_analyze(a):
     v = analyze.verdicts(rows, sched.get("classes"))
     json.dump(v, open(p(a.work, "verdicts.json"), "w"), indent=1, default=str)
     open(p(a.work, "verdicts.md"), "w").write(analyze.table(v))
-    n = {}
-    for c in v["cells"].values():
-        n[c["verdict"]] = n.get(c["verdict"], 0) + 1
-    print("verdicts", n, "classes", v["classes"], "A/A clean", v["aa_clean"])
+    aa = v["aa"] or {}
+    ratio = f", ratio {aa['ratio']:.3f}" if "ratio" in aa else ""
+    print("cells", len(v["cells"]), "A/A", aa.get("verdict", "none"), ratio.lstrip(", "))
     return 0
 
 
